@@ -451,6 +451,25 @@
 
     .dup-btn:hover { color: var(--text); }
 
+    /* Archive / Restore buttons: same quiet text-button style as Edit/Duplicate */
+    .archive-btn,
+    .restore-btn {
+      flex-shrink: 0;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 2px;
+      transition: color 0.15s;
+      white-space: nowrap;
+    }
+
+    .archive-btn:hover,
+    .restore-btn:hover { color: var(--text); }
+
     .edit-input {
       flex: 1;
       font: inherit;

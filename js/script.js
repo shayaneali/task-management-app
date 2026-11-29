@@ -45,6 +45,7 @@ const STORAGE_KEY = 'taskr_tasks';
         text: trimmed,
         priority: priority || 'Medium',
         completed: false,
+        archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         dueDate: dueDate || null
       });
@@ -161,6 +162,7 @@ const STORAGE_KEY = 'taskr_tasks';
         text: src.text,
         priority: src.priority || 'Medium',
         completed: false,
+        archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         dueDate: src.dueDate || null
       };
@@ -169,18 +171,36 @@ const STORAGE_KEY = 'taskr_tasks';
       render();
     }
 
+    // --- Archive: move a completed task out of the working list into
+    // the Archived view. Only completed tasks can be archived; pending
+    // tasks never show the Archive button. Archived tasks are hidden
+    // from All / Pending / Completed and from the stats, and Clear
+    // Completed never deletes them. ---
+    function archiveTask(id) {
+      const t = tasks.find(t => t.id === id);
+      if (t && t.completed && !t.archived) { t.archived = true; save(); render(); }
+    }
+
+    // --- Restore: move an archived task back to the working list,
+    // keeping whatever completed state it had. ---
+    function restoreTask(id) {
+      const t = tasks.find(t => t.id === id);
+      if (t && t.archived) { t.archived = false; save(); render(); }
+    }
+
     // --- Mark all complete: marks every pending task complete.
     // Clear Completed keeps working as before (it removes completed tasks).
     function markAllComplete() {
-      if (!tasks.some(t => !t.completed)) return;
-      tasks.forEach(t => { t.completed = true; });
+      if (!tasks.some(t => !t.completed && !t.archived)) return;
+      tasks.forEach(t => { if (!t.archived) t.completed = true; });
       save();
       render();
     }
 
-    // --- Clear completed ---
+    // --- Clear completed (archived tasks are kept — the archive is
+    // only emptied by deleting tasks from the Archived view) ---
     function clearCompleted() {
-      tasks = tasks.filter(t => !t.completed);
+      tasks = tasks.filter(t => !t.completed || t.archived);
       save();
       render();
     }
@@ -260,6 +280,7 @@ const STORAGE_KEY = 'taskr_tasks';
           text: p.text,
           priority: p.priority,
           completed: p.completed,
+          archived: false,
           createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
           dueDate: p.dueDate
         });
@@ -270,11 +291,20 @@ const STORAGE_KEY = 'taskr_tasks';
     }
 
     // --- Get filtered tasks ---
+    // Archived tasks live in their own view: they are hidden from All /
+    // Pending / Completed, and the Archived filter shows only them.
+    // (Tasks saved before archiving existed have no `archived` field,
+    // which reads as false — they stay in the working list.)
     function filtered() {
       let list;
-      if (activeFilter === 'pending')   list = tasks.filter(t => !t.completed);
-      else if (activeFilter === 'completed') list = tasks.filter(t => t.completed);
-      else list = tasks.slice();
+      if (activeFilter === 'archived') {
+        list = tasks.filter(t => t.archived);
+      } else {
+        const active = tasks.filter(t => !t.archived);
+        if (activeFilter === 'pending')   list = active.filter(t => !t.completed);
+        else if (activeFilter === 'completed') list = active.filter(t => t.completed);
+        else list = active.slice();
+      }
       // Priority filter works together with the status filter above.
       if (activePriority !== 'all') list = list.filter(t => (t.priority || 'Medium') === activePriority);
       // Live text search works together with the status and priority filters above.
@@ -309,13 +339,21 @@ const STORAGE_KEY = 'taskr_tasks';
     }
 
     // --- Update stats ---
+    // Stats cover the working list only — archived tasks are counted
+    // on the Archived filter button instead.
     function updateStats() {
-      const total   = tasks.length;
-      const done    = tasks.filter(t => t.completed).length;
+      const active  = tasks.filter(t => !t.archived);
+      const total   = active.length;
+      const done    = active.filter(t => t.completed).length;
       const pending = total - done;
       document.getElementById('stat-total').textContent   = total;
       document.getElementById('stat-pending').textContent = pending;
       document.getElementById('stat-done').textContent    = done;
+      const archivedBtn = document.querySelector('.filter-btn[data-filter="archived"]');
+      if (archivedBtn) {
+        const n = tasks.filter(t => t.archived).length;
+        archivedBtn.textContent = n > 0 ? 'Archived (' + n + ')' : 'Archived';
+      }
       document.getElementById('remaining-count').textContent =
         pending === 0 ? 'All caught up ✓' : `${pending} task${pending !== 1 ? 's' : ''} remaining`;
       // Completion progress bar: percentage of tasks done, updated on every render.
@@ -332,17 +370,27 @@ const STORAGE_KEY = 'taskr_tasks';
     function render() {
       const list  = document.getElementById('task-list');
       const empty = document.getElementById('empty-state');
+      const emptyText = document.getElementById('empty-state-text');
       const items = filtered();
 
       list.innerHTML = '';
 
       if (items.length === 0) {
         empty.style.display = 'block';
+        if (emptyText) emptyText.textContent =
+          activeFilter === 'archived' ? 'Nothing archived yet.' : 'Nothing here yet.';
       } else {
         empty.style.display = 'none';
         items.forEach(task => {
           const el = document.createElement('div');
           el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '');
+          // Archived view: Restore instead of Archive. Working views:
+          // completed tasks get an Archive button; pending tasks do not.
+          const archiveControl = activeFilter === 'archived'
+            ? `<button class="restore-btn" data-id="${task.id}" title="Restore to list">Restore</button>`
+            : (task.completed
+              ? `<button class="archive-btn" data-id="${task.id}" title="Archive">Archive</button>`
+              : '');
           el.innerHTML = `
             <div class="check-wrap" data-id="${task.id}" title="Toggle complete">
               <span class="check-icon">✓</span>
@@ -354,6 +402,7 @@ const STORAGE_KEY = 'taskr_tasks';
             <span class="task-date">${task.createdAt}</span>
             <button class="edit-btn" data-id="${task.id}" title="Edit">✎</button>
             <button class="dup-btn" data-id="${task.id}" title="Duplicate">⧉</button>
+            ${archiveControl}
             <button class="del-btn" data-id="${task.id}" title="Delete">✕</button>
           `;
           list.appendChild(el);
@@ -374,10 +423,14 @@ const STORAGE_KEY = 'taskr_tasks';
       const del   = e.target.closest('.del-btn');
       const edit  = e.target.closest('.edit-btn');
       const dup   = e.target.closest('.dup-btn');
+      const arch  = e.target.closest('.archive-btn');
+      const rest  = e.target.closest('.restore-btn');
       if (check) toggleTask(Number(check.dataset.id));
       if (del)   deleteTask(Number(del.dataset.id));
       if (edit)  editTask(Number(edit.dataset.id), edit.closest('.task-item'));
       if (dup)   duplicateTask(Number(dup.dataset.id));
+      if (arch)  archiveTask(Number(arch.dataset.id));
+      if (rest)  restoreTask(Number(rest.dataset.id));
     });
 
     // --- Quick due-date buttons: Today / Tomorrow ---

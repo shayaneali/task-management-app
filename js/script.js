@@ -2,7 +2,7 @@ const STORAGE_KEY = 'taskr_tasks';
     let tasks = [];
     let activeFilter = 'all';
     let activePriority = 'all'; // 'all' | 'Low' | 'Medium' | 'High'
-    let sortOrder = 'newest'; // 'newest' | 'oldest' | 'due' | 'priority' — tasks are stored newest-first
+    let sortOrder = 'newest'; // 'newest' | 'oldest' | 'az' | 'due' | 'priority' — tasks are stored newest-first
 
     // --- Dark mode toggle (dark is the default theme, choice persists) ---
     const THEME_KEY = 'taskr_theme';
@@ -319,6 +319,12 @@ const STORAGE_KEY = 'taskr_tasks';
       // (or an invalid one) go last, keeping their relative order.
       // Priority order: High first, then Medium, then Low; tasks with
       // the same priority keep their relative order (sort is stable).
+      // A–Z order: alphabetical by task title, case-insensitive;
+      // tasks with the same title keep their relative order (sort is stable).
+      if (sortOrder === 'az') {
+        return list.slice().sort((a, b) =>
+          a.text.localeCompare(b.text, undefined, { sensitivity: 'base' }));
+      }
       if (sortOrder === 'priority') {
         const rank = { High: 0, Medium: 1, Low: 2 };
         return list.slice().sort((a, b) =>
@@ -506,7 +512,7 @@ const STORAGE_KEY = 'taskr_tasks';
       });
     });
 
-    // Sort select: newest / oldest / due date / priority, working with the filters
+    // Sort select: newest / oldest / A–Z / due date / priority, working with the filters
     // and live search above.
     document.getElementById('sort-select').addEventListener('change', e => {
       sortOrder = e.target.value;

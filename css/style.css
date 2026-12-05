@@ -306,6 +306,7 @@
 
     .task-item {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 14px;
       background: var(--surface);
@@ -618,3 +619,17 @@
     .priority-badge.priority-low { color: #7dd87d; border-color: #2e5a2e; }
     .priority-badge.priority-medium { color: #e8c468; border-color: #6b5a1e; }
     .priority-badge.priority-high { color: #ff7a7a; border-color: #7a2e2e; }
+
+    /* Subtasks: small checklist under each task, persisted with it */
+    .subtasks { flex-basis: 100%; margin-top: 2px; padding-left: 36px; display: flex; flex-direction: column; gap: 6px; }
+    .subtasks-head { font-size: 11px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+    .sub-item { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+    .sub-check { flex-shrink: 0; width: 18px; height: 18px; border: 2px solid var(--border); border-radius: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; line-height: 1; color: var(--bg); }
+    .sub-check:hover { border-color: var(--accent); }
+    .sub-item.done .sub-check { background: var(--accent); border-color: var(--accent); }
+    .sub-item.done .sub-text { text-decoration: line-through; opacity: 0.6; }
+    .sub-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; padding: 0 4px; }
+    .sub-del:hover { color: var(--danger); }
+    .sub-add-row { display: flex; gap: 6px; }
+    .sub-input { flex: 1; min-width: 0; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 5px 8px; font: inherit; font-size: 0.9rem; }
+    .sub-add-btn { background: var(--accent); color: #111; border: none; border-radius: var(--radius); padding: 5px 12px; cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: bold; }

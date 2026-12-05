@@ -29,6 +29,9 @@ const STORAGE_KEY = 'taskr_tasks';
         const raw = localStorage.getItem(STORAGE_KEY);
         tasks = raw ? JSON.parse(raw) : [];
       } catch { tasks = []; }
+      // Tasks saved before subtasks existed have no `subtasks` field,
+      // which reads as an empty checklist — they stay usable as-is.
+      tasks.forEach(t => { if (!Array.isArray(t.subtasks)) t.subtasks = []; });
     }
 
     // --- Save to localStorage ---
@@ -47,7 +50,8 @@ const STORAGE_KEY = 'taskr_tasks';
         completed: false,
         archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
-        dueDate: dueDate || null
+        dueDate: dueDate || null,
+        subtasks: []
       });
       save();
       render();
@@ -75,6 +79,39 @@ const STORAGE_KEY = 'taskr_tasks';
     function toggleTask(id) {
       const t = tasks.find(t => t.id === id);
       if (t) { t.completed = !t.completed; save(); render(); }
+    }
+
+    // --- Subtasks: each task holds a small checklist of sub-items that
+    // can be added and ticked; stored on the task and saved with it. ---
+    function nextSubtaskId(task) {
+      let id = Date.now();
+      const subs = task.subtasks || [];
+      while (subs.some(s => s.id === id)) id++;
+      return id;
+    }
+    function addSubtask(taskId, text) {
+      const t = tasks.find(t => t.id === taskId);
+      const trimmed = (text || '').trim();
+      if (!t || !trimmed) return;
+      if (!Array.isArray(t.subtasks)) t.subtasks = [];
+      t.subtasks.push({ id: nextSubtaskId(t), text: trimmed, done: false });
+      save();
+      render();
+      // Keep the add box focused so several sub-tasks can be typed in a row.
+      const input = document.querySelector('.sub-input[data-task="' + taskId + '"]');
+      if (input) input.focus();
+    }
+    function toggleSubtask(taskId, subId) {
+      const t = tasks.find(t => t.id === taskId);
+      const s = t && (t.subtasks || []).find(s => s.id === subId);
+      if (s) { s.done = !s.done; save(); render(); }
+    }
+    function deleteSubtask(taskId, subId) {
+      const t = tasks.find(t => t.id === taskId);
+      if (!t || !Array.isArray(t.subtasks)) return;
+      t.subtasks = t.subtasks.filter(s => s.id !== subId);
+      save();
+      render();
     }
 
     // --- Edit task (inline) ---
@@ -150,7 +187,8 @@ const STORAGE_KEY = 'taskr_tasks';
     }
 
     // --- Duplicate task: copies text, due date and priority (not completed),
-    // inserted right after the original and saved like a normal task ---
+    // inserted right after the original and saved like a normal task.
+    // Subtasks are copied too, reset to unticked on the copy. ---
     function duplicateTask(id) {
       const index = tasks.findIndex(t => t.id === id);
       if (index === -1) return;
@@ -164,7 +202,8 @@ const STORAGE_KEY = 'taskr_tasks';
         completed: false,
         archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
-        dueDate: src.dueDate || null
+        dueDate: src.dueDate || null,
+        subtasks: (src.subtasks || []).map((s, i) => ({ id: newId + 1 + i, text: s.text, done: false }))
       };
       tasks.splice(index + 1, 0, copy);
       save();
@@ -282,7 +321,8 @@ const STORAGE_KEY = 'taskr_tasks';
           completed: p.completed,
           archived: false,
           createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
-          dueDate: p.dueDate
+          dueDate: p.dueDate,
+          subtasks: []
         });
         added++;
       });
@@ -397,6 +437,24 @@ const STORAGE_KEY = 'taskr_tasks';
             : (task.completed
               ? `<button class="archive-btn" data-id="${task.id}" title="Archive">Archive</button>`
               : '');
+          // Subtask checklist: small checkable list under the task row,
+          // with a done/total count and an add box. Stored on the task.
+          const subs = task.subtasks || [];
+          const subsDone = subs.filter(s => s.done).length;
+          const subHtml = `
+            <div class="subtasks">
+              <div class="subtasks-head">Sub-tasks (${subsDone}/${subs.length})</div>
+              ${subs.map(s => `
+              <div class="sub-item${s.done ? ' done' : ''}">
+                <span class="sub-check" data-task="${task.id}" data-sub="${s.id}" title="Toggle sub-task">${s.done ? '✓' : ''}</span>
+                <span class="sub-text">${escHtml(s.text)}</span>
+                <button class="sub-del" data-task="${task.id}" data-sub="${s.id}" title="Delete sub-task">✕</button>
+              </div>`).join('')}
+              <div class="sub-add-row">
+                <input type="text" class="sub-input" data-task="${task.id}" placeholder="Add a sub-task…" maxlength="200" aria-label="Add a sub-task">
+                <button class="sub-add-btn" data-task="${task.id}" type="button">Add</button>
+              </div>
+            </div>`;
           el.innerHTML = `
             <div class="check-wrap" data-id="${task.id}" title="Toggle complete">
               <span class="check-icon">✓</span>
@@ -410,6 +468,7 @@ const STORAGE_KEY = 'taskr_tasks';
             <button class="dup-btn" data-id="${task.id}" title="Duplicate">⧉</button>
             ${archiveControl}
             <button class="del-btn" data-id="${task.id}" title="Delete">✕</button>
+            ${subHtml}
           `;
           list.appendChild(el);
         });
@@ -431,12 +490,29 @@ const STORAGE_KEY = 'taskr_tasks';
       const dup   = e.target.closest('.dup-btn');
       const arch  = e.target.closest('.archive-btn');
       const rest  = e.target.closest('.restore-btn');
+      const subCheck = e.target.closest('.sub-check');
+      const subDel   = e.target.closest('.sub-del');
+      const subAdd   = e.target.closest('.sub-add-btn');
       if (check) toggleTask(Number(check.dataset.id));
       if (del)   deleteTask(Number(del.dataset.id));
       if (edit)  editTask(Number(edit.dataset.id), edit.closest('.task-item'));
       if (dup)   duplicateTask(Number(dup.dataset.id));
       if (arch)  archiveTask(Number(arch.dataset.id));
       if (rest)  restoreTask(Number(rest.dataset.id));
+      if (subCheck) toggleSubtask(Number(subCheck.dataset.task), Number(subCheck.dataset.sub));
+      if (subDel) deleteSubtask(Number(subDel.dataset.task), Number(subDel.dataset.sub));
+      if (subAdd) {
+        const row = subAdd.closest('.sub-add-row');
+        const input = row && row.querySelector('.sub-input');
+        if (input) addSubtask(Number(subAdd.dataset.task), input.value);
+      }
+    });
+
+    // Enter in a sub-task add box adds the sub-task (same as its Add button).
+    document.getElementById('task-list').addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const input = e.target.closest('.sub-input');
+      if (input) addSubtask(Number(input.dataset.task), input.value);
     });
 
     // --- Quick due-date buttons: Today / Tomorrow ---

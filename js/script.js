@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'taskr_tasks';
     let tasks = [];
     let activeFilter = 'all';
+    let hideCompleted = false;
     let activePriority = 'all'; // 'all' | 'Low' | 'Medium' | 'High'
     let sortOrder = 'newest'; // 'newest' | 'oldest' | 'az' | 'due' | 'priority' — tasks are stored newest-first
 
@@ -31,7 +32,7 @@ const STORAGE_KEY = 'taskr_tasks';
       } catch { tasks = []; }
       // Tasks saved before subtasks existed have no `subtasks` field,
       // which reads as an empty checklist — they stay usable as-is.
-      tasks.forEach(t => { if (!Array.isArray(t.subtasks)) t.subtasks = []; });
+      tasks.forEach(t => { if (!Array.isArray(t.subtasks)) t.subtasks = []; t.pinned=!!t.pinned; t.notes=t.notes||''; if(!Array.isArray(t.tags))t.tags=[]; });
     }
 
     // --- Save to localStorage ---
@@ -51,7 +52,7 @@ const STORAGE_KEY = 'taskr_tasks';
         archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         dueDate: dueDate || null,
-        subtasks: []
+        subtasks: [], pinned:false, notes:'', tags:[]
       });
       save();
       render();
@@ -335,7 +336,7 @@ const STORAGE_KEY = 'taskr_tasks';
     // Pending / Completed, and the Archived filter shows only them.
     // (Tasks saved before archiving existed have no `archived` field,
     // which reads as false — they stay in the working list.)
-    function filtered() {
+    function filteredBase() {
       let list;
       if (activeFilter === 'archived') {
         list = tasks.filter(t => t.archived);
@@ -400,6 +401,7 @@ const STORAGE_KEY = 'taskr_tasks';
         const n = tasks.filter(t => t.archived).length;
         archivedBtn.textContent = n > 0 ? 'Archived (' + n + ')' : 'Archived';
       }
+      [['all',total],['pending',pending],['completed',done]].forEach(([f,n])=>{const b=document.querySelector('.filter-btn[data-filter="'+f+'"]');if(b)b.textContent=f[0].toUpperCase()+f.slice(1)+' ('+n+')';});
       document.getElementById('remaining-count').textContent =
         pending === 0 ? 'All caught up ✓' : `${pending} task${pending !== 1 ? 's' : ''} remaining`;
       // Completion progress bar: percentage of tasks done, updated on every render.
@@ -455,6 +457,8 @@ const STORAGE_KEY = 'taskr_tasks';
                 <button class="sub-add-btn" data-task="${task.id}" type="button">Add</button>
               </div>
             </div>`;
+          const tagHtml=(task.tags||[]).map(t=>'<span class="tag-badge">#'+escHtml(t)+'</span>').join(' ');
+          const notesHtml=task.notes?'<div class="task-notes">'+escHtml(task.notes)+'</div>':'';
           el.innerHTML = `
             <div class="check-wrap" data-id="${task.id}" title="Toggle complete">
               <span class="check-icon">✓</span>
@@ -463,11 +467,15 @@ const STORAGE_KEY = 'taskr_tasks';
             ${task.dueDate ? `<span class="task-due">${escHtml(formatDueDate(task.dueDate))}</span>` : ''}
             ${isOverdue(task) ? '<span class="overdue-tag">Overdue</span>' : ''}
             <span class="priority-badge priority-${(task.priority || 'Medium').toLowerCase()}">${escHtml(task.priority || 'Medium')}</span>
-            <span class="task-date">${task.createdAt}</span>
+            <span class="task-date">${task.createdAt}</span> ${tagHtml}
+            <button class="pin-btn" data-id="${task.id}" title="${task.pinned?'Unpin':'Pin to top'}">${task.pinned?'📌':'📍'}</button>
+            <button class="notes-btn" data-id="${task.id}" title="Notes">📝</button>
+            <button class="tags-btn" data-id="${task.id}" title="Tags">🏷️</button>
             <button class="edit-btn" data-id="${task.id}" title="Edit">✎</button>
             <button class="dup-btn" data-id="${task.id}" title="Duplicate">⧉</button>
             ${archiveControl}
             <button class="del-btn" data-id="${task.id}" title="Delete">✕</button>
+            ${notesHtml}
             ${subHtml}
           `;
           list.appendChild(el);
@@ -493,6 +501,10 @@ const STORAGE_KEY = 'taskr_tasks';
       const subCheck = e.target.closest('.sub-check');
       const subDel   = e.target.closest('.sub-del');
       const subAdd   = e.target.closest('.sub-add-btn');
+      const pin=e.target.closest('.pin-btn'), notesB=e.target.closest('.notes-btn'), tagsB=e.target.closest('.tags-btn');
+      if(pin)togglePin(Number(pin.dataset.id));
+      if(notesB)editNotes(Number(notesB.dataset.id));
+      if(tagsB)editTags(Number(tagsB.dataset.id));
       if (check) toggleTask(Number(check.dataset.id));
       if (del)   deleteTask(Number(del.dataset.id));
       if (edit)  editTask(Number(edit.dataset.id), edit.closest('.task-item'));
@@ -643,3 +655,21 @@ const STORAGE_KEY = 'taskr_tasks';
     load();
     render();
     document.getElementById('task-input').focus();
+
+// Pin to top, notes, tags, hide-completed toggle, CSV export.
+try{hideCompleted=localStorage.getItem('taskr_hide_completed')==='1';}catch(e){}
+function filtered(){let list=filteredBase(); if(hideCompleted&&activeFilter!=='completed'&&activeFilter!=='archived')list=list.filter(t=>!t.completed);
+ return list.slice().sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0));}
+function togglePin(id){const t=tasks.find(t=>t.id===id);if(t){t.pinned=!t.pinned;save();render();}}
+function editNotes(id){const t=tasks.find(t=>t.id===id);if(!t)return;const v=prompt('Notes for this task:',t.notes||'');if(v!==null){t.notes=v.trim();save();render();}}
+function editTags(id){const t=tasks.find(t=>t.id===id);if(!t)return;const v=prompt('Tags (comma separated):',(t.tags||[]).join(', '));if(v!==null){t.tags=v.split(',').map(s=>s.trim().replace(/^#/,'')).filter(Boolean);save();render();}}
+function syncHideBtn(){const b=document.getElementById('hide-completed-btn');if(b){b.textContent=hideCompleted?'Show completed':'Hide completed';b.setAttribute('aria-pressed',String(hideCompleted));b.classList.toggle('active',hideCompleted);}}
+document.getElementById('hide-completed-btn')?.addEventListener('click',()=>{hideCompleted=!hideCompleted;try{localStorage.setItem('taskr_hide_completed',hideCompleted?'1':'0');}catch(e){}syncHideBtn();render();});
+syncHideBtn(); render();
+function exportCSV(){const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[['Title','Status','Priority','Due date','Created','Pinned','Tags','Notes']];
+ tasks.forEach(t=>rows.push([t.text,t.archived?'Archived':t.completed?'Completed':'Pending',t.priority||'Medium',t.dueDate||'',t.createdAt||'',t.pinned?'Yes':'No',(t.tags||[]).join('; '),t.notes||'']));
+ const blob=new Blob([rows.map(r=>r.map(esc).join(',')).join('\n')+'\n'],{type:'text/csv'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='taskr-tasks.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
+document.getElementById('export-csv-btn')?.addEventListener('click',exportCSV);
+

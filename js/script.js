@@ -32,7 +32,7 @@ const STORAGE_KEY = 'taskr_tasks';
       } catch { tasks = []; }
       // Tasks saved before subtasks existed have no `subtasks` field,
       // which reads as an empty checklist — they stay usable as-is.
-      tasks.forEach(t => { if (!Array.isArray(t.subtasks)) t.subtasks = []; t.pinned=!!t.pinned; t.notes=t.notes||''; if(!Array.isArray(t.tags))t.tags=[]; });
+      tasks.forEach(t => { if (!Array.isArray(t.subtasks)) t.subtasks = []; t.pinned=!!t.pinned; t.notes=t.notes||''; if(!Array.isArray(t.tags))t.tags=[]; if(t.repeat!=='daily'&&t.repeat!=='weekly')t.repeat=''; });
     }
 
     // --- Save to localStorage ---
@@ -41,7 +41,7 @@ const STORAGE_KEY = 'taskr_tasks';
     }
 
     // --- Add task (dueDate is an optional 'YYYY-MM-DD' string; priority defaults to Medium) ---
-    function addTask(text, dueDate, priority) {
+    function addTask(text, dueDate, priority, repeat) {
       const trimmed = text.trim();
       if (!trimmed) return;
       tasks.unshift({
@@ -52,7 +52,7 @@ const STORAGE_KEY = 'taskr_tasks';
         archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         dueDate: dueDate || null,
-        subtasks: [], pinned:false, notes:'', tags:[]
+        subtasks: [], pinned:false, notes:'', tags:[], repeat: (repeat==='daily'||repeat==='weekly') ? repeat : ''
       });
       save();
       render();
@@ -204,7 +204,9 @@ const STORAGE_KEY = 'taskr_tasks';
         archived: false,
         createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         dueDate: src.dueDate || null,
-        subtasks: (src.subtasks || []).map((s, i) => ({ id: newId + 1 + i, text: s.text, done: false }))
+        subtasks: (src.subtasks || []).map((s, i) => ({ id: newId + 1 + i, text: s.text, done: false })),
+        pinned: !!src.pinned, notes: src.notes || '', tags: (src.tags || []).slice(),
+        repeat: (src.repeat==='daily'||src.repeat==='weekly') ? src.repeat : ''
       };
       tasks.splice(index + 1, 0, copy);
       save();
@@ -467,10 +469,12 @@ const STORAGE_KEY = 'taskr_tasks';
             ${task.dueDate ? `<span class="task-due">${escHtml(formatDueDate(task.dueDate))}</span>` : ''}
             ${isOverdue(task) ? '<span class="overdue-tag">Overdue</span>' : ''}
             <span class="priority-badge priority-${(task.priority || 'Medium').toLowerCase()}">${escHtml(task.priority || 'Medium')}</span>
+            ${task.repeat ? `<span class="repeat-badge" title="Repeats ${task.repeat}">🔁 ${task.repeat === 'daily' ? 'Daily' : 'Weekly'}</span>` : ''}
             <span class="task-date">${task.createdAt}</span> ${tagHtml}
             <button class="pin-btn" data-id="${task.id}" title="${task.pinned?'Unpin':'Pin to top'}">${task.pinned?'📌':'📍'}</button>
             <button class="notes-btn" data-id="${task.id}" title="Notes">📝</button>
             <button class="tags-btn" data-id="${task.id}" title="Tags">🏷️</button>
+            <button class="repeat-btn" data-id="${task.id}" title="Repeat: ${task.repeat || 'off'} (tap to change)" aria-label="Toggle repeat for this task">🔁</button>
             <button class="edit-btn" data-id="${task.id}" title="Edit">✎</button>
             <button class="dup-btn" data-id="${task.id}" title="Duplicate">⧉</button>
             ${archiveControl}
@@ -501,10 +505,11 @@ const STORAGE_KEY = 'taskr_tasks';
       const subCheck = e.target.closest('.sub-check');
       const subDel   = e.target.closest('.sub-del');
       const subAdd   = e.target.closest('.sub-add-btn');
-      const pin=e.target.closest('.pin-btn'), notesB=e.target.closest('.notes-btn'), tagsB=e.target.closest('.tags-btn');
+      const pin=e.target.closest('.pin-btn'), notesB=e.target.closest('.notes-btn'), tagsB=e.target.closest('.tags-btn'), repeatB=e.target.closest('.repeat-btn');
       if(pin)togglePin(Number(pin.dataset.id));
       if(notesB)editNotes(Number(notesB.dataset.id));
       if(tagsB)editTags(Number(tagsB.dataset.id));
+      if(repeatB)toggleRepeat(Number(repeatB.dataset.id));
       if (check) toggleTask(Number(check.dataset.id));
       if (del)   deleteTask(Number(del.dataset.id));
       if (edit)  editTask(Number(edit.dataset.id), edit.closest('.task-item'));
@@ -561,9 +566,10 @@ const STORAGE_KEY = 'taskr_tasks';
     document.getElementById('add-btn').addEventListener('click', () => {
       const inp = document.getElementById('task-input');
       const due = document.getElementById('task-due');
-      addTask(inp.value, due.value, document.getElementById('priority-select').value);
+      addTask(inp.value, due.value, document.getElementById('priority-select').value, document.getElementById('repeat-select').value);
       inp.value = '';
       due.value = '';
+      document.getElementById('repeat-select').value = '';
       syncDueQuickButtons();
       inp.focus();
     });
@@ -572,9 +578,10 @@ const STORAGE_KEY = 'taskr_tasks';
     document.getElementById('task-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         const due = document.getElementById('task-due');
-        addTask(e.target.value, due.value, document.getElementById('priority-select').value);
+        addTask(e.target.value, due.value, document.getElementById('priority-select').value, document.getElementById('repeat-select').value);
         e.target.value = '';
         due.value = '';
+        document.getElementById('repeat-select').value = '';
         syncDueQuickButtons();
       }
     });
@@ -662,13 +669,14 @@ function filtered(){let list=filteredBase(); if(hideCompleted&&activeFilter!=='c
  return list.slice().sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0));}
 function togglePin(id){const t=tasks.find(t=>t.id===id);if(t){t.pinned=!t.pinned;save();render();}}
 function editNotes(id){const t=tasks.find(t=>t.id===id);if(!t)return;const v=prompt('Notes for this task:',t.notes||'');if(v!==null){t.notes=v.trim();save();render();}}
+function toggleRepeat(id){const t=tasks.find(t=>t.id===id);if(!t)return;t.repeat=t.repeat===''?'daily':(t.repeat==='daily'?'weekly':'');save();render();}
 function editTags(id){const t=tasks.find(t=>t.id===id);if(!t)return;const v=prompt('Tags (comma separated):',(t.tags||[]).join(', '));if(v!==null){t.tags=v.split(',').map(s=>s.trim().replace(/^#/,'')).filter(Boolean);save();render();}}
 function syncHideBtn(){const b=document.getElementById('hide-completed-btn');if(b){b.textContent=hideCompleted?'Show completed':'Hide completed';b.setAttribute('aria-pressed',String(hideCompleted));b.classList.toggle('active',hideCompleted);}}
 document.getElementById('hide-completed-btn')?.addEventListener('click',()=>{hideCompleted=!hideCompleted;try{localStorage.setItem('taskr_hide_completed',hideCompleted?'1':'0');}catch(e){}syncHideBtn();render();});
 syncHideBtn(); render();
 function exportCSV(){const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const rows=[['Title','Status','Priority','Due date','Created','Pinned','Tags','Notes']];
- tasks.forEach(t=>rows.push([t.text,t.archived?'Archived':t.completed?'Completed':'Pending',t.priority||'Medium',t.dueDate||'',t.createdAt||'',t.pinned?'Yes':'No',(t.tags||[]).join('; '),t.notes||'']));
+ const rows=[['Title','Status','Priority','Due date','Created','Pinned','Tags','Notes','Repeat']];
+ tasks.forEach(t=>rows.push([t.text,t.archived?'Archived':t.completed?'Completed':'Pending',t.priority||'Medium',t.dueDate||'',t.createdAt||'',t.pinned?'Yes':'No',(t.tags||[]).join('; '),t.notes||'',t.repeat||'']));
  const blob=new Blob([rows.map(r=>r.map(esc).join(',')).join('\n')+'\n'],{type:'text/csv'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='taskr-tasks.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
 document.getElementById('export-csv-btn')?.addEventListener('click',exportCSV);

@@ -3,10 +3,10 @@
 An interactive task management web app for creating, filtering and organizing tasks in real time, with task counts and a clean, responsive interface.
 
 ## Live Demo
-https://shayaneali.github.io/task-management-app/
+https://taskkerproj.netlify.app/
 
 ## Screenshot
-![task-management-app screenshot](https://image.thum.io/get/width/1200/https://shayaneali.github.io/task-management-app/)
+![task-management-app screenshot](https://image.thum.io/get/width/1200/https://taskkerproj.netlify.app/)
 
 ## Tech Stack
 - HTML5
@@ -25,6 +25,7 @@ https://shayaneali.github.io/task-management-app/
 - Responsive design
 - Optional due date per task, shown on the task item and saved with it
 - Overdue tasks: a task whose due date has passed (and is not completed) is highlighted in red with an "Overdue" tag
+- Due-today highlight: a task due today (and not completed) is highlighted in amber with a "Due today" tag, so today's work stands out before it turns overdue
 - Sort tasks by newest, oldest, due date (earliest first; tasks without a due date go last), or priority (High, then Medium, then Low), working with the existing filters and search
 - Undo after delete: a small toast with an Undo button restores the deleted task for a few seconds
 - Dark mode toggle (dark by default; switch to a light theme, choice saved in localStorage)

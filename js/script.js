@@ -76,6 +76,16 @@ const STORAGE_KEY = 'taskr_tasks';
       return due < today;
     }
 
+    // --- Due today: a due date of today on a task that is not completed ---
+    function isDueToday(task) {
+      if (!task || task.completed || !task.dueDate) return false;
+      const due = new Date(task.dueDate + 'T00:00:00');
+      if (isNaN(due)) return false;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return due.getTime() === today.getTime();
+    }
+
     // --- Toggle complete ---
     function toggleTask(id) {
       const t = tasks.find(t => t.id === id);
@@ -433,7 +443,7 @@ const STORAGE_KEY = 'taskr_tasks';
         empty.style.display = 'none';
         items.forEach(task => {
           const el = document.createElement('div');
-          el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '');
+          el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '') + (isDueToday(task) ? ' due-today' : '');
           // Archived view: Restore instead of Archive. Working views:
           // completed tasks get an Archive button; pending tasks do not.
           const archiveControl = activeFilter === 'archived'
@@ -468,6 +478,7 @@ const STORAGE_KEY = 'taskr_tasks';
             <span class="task-text">${escHtml(task.text)}</span>
             ${task.dueDate ? `<span class="task-due">${escHtml(formatDueDate(task.dueDate))}</span>` : ''}
             ${isOverdue(task) ? '<span class="overdue-tag">Overdue</span>' : ''}
+            ${isDueToday(task) ? '<span class="due-today-tag">Due today</span>' : ''}
             <span class="priority-badge priority-${(task.priority || 'Medium').toLowerCase()}">${escHtml(task.priority || 'Medium')}</span>
             ${task.repeat ? `<span class="repeat-badge" title="Repeats ${task.repeat}">🔁 ${task.repeat === 'daily' ? 'Daily' : 'Weekly'}</span>` : ''}
             <span class="task-date">${task.createdAt}</span> ${tagHtml}

@@ -4,6 +4,7 @@ const STORAGE_KEY = 'taskr_tasks';
     let hideCompleted = false;
     let activePriority = 'all'; // 'all' | 'Low' | 'Medium' | 'High'
     let sortOrder = 'newest'; // 'newest' | 'oldest' | 'az' | 'due' | 'priority' — tasks are stored newest-first
+    let selectedIds = new Set(); // bulk-select checkboxes (visible tasks only, not saved)
 
     // --- Dark mode toggle (dark is the default theme, choice persists) ---
     const THEME_KEY = 'taskr_theme';
@@ -249,6 +250,36 @@ const STORAGE_KEY = 'taskr_tasks';
       render();
     }
 
+    // --- Bulk select: tick the checkbox on tasks, then complete or
+    // delete them all at once from the bulk bar. Selection only ever
+    // holds currently visible tasks (render prunes it), so a bulk
+    // action can never touch a task hidden by a filter or search. ---
+    function updateBulkBar() {
+      const bar = document.getElementById('bulk-bar');
+      const count = document.getElementById('bulk-count');
+      if (!bar || !count) return;
+      bar.hidden = selectedIds.size === 0;
+      count.textContent = selectedIds.size + ' selected';
+    }
+
+    function bulkComplete() {
+      if (selectedIds.size === 0) return;
+      tasks.forEach(t => { if (selectedIds.has(t.id)) t.completed = true; });
+      selectedIds.clear();
+      save();
+      render();
+    }
+
+    function bulkDelete() {
+      if (selectedIds.size === 0) return;
+      const label = selectedIds.size === 1 ? '1 task' : selectedIds.size + ' tasks';
+      if (!confirm('Delete ' + label + '? This cannot be undone.')) return;
+      tasks = tasks.filter(t => !selectedIds.has(t.id));
+      selectedIds.clear();
+      save();
+      render();
+    }
+
     // --- Clear completed (archived tasks are kept — the archive is
     // only emptied by deleting tasks from the Archived view) ---
     function clearCompleted() {
@@ -432,6 +463,10 @@ const STORAGE_KEY = 'taskr_tasks';
       const empty = document.getElementById('empty-state');
       const emptyText = document.getElementById('empty-state-text');
       const items = filtered();
+      // Bulk selection only holds visible tasks: drop any selected id
+      // that the current filter/search no longer shows.
+      const visibleIds = new Set(items.map(t => t.id));
+      selectedIds = new Set([...selectedIds].filter(id => visibleIds.has(id)));
 
       list.innerHTML = '';
 
@@ -443,7 +478,7 @@ const STORAGE_KEY = 'taskr_tasks';
         empty.style.display = 'none';
         items.forEach(task => {
           const el = document.createElement('div');
-          el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '') + (isDueToday(task) ? ' due-today' : '');
+          el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '') + (isDueToday(task) ? ' due-today' : '') + (selectedIds.has(task.id) ? ' selected' : '');
           // Archived view: Restore instead of Archive. Working views:
           // completed tasks get an Archive button; pending tasks do not.
           const archiveControl = activeFilter === 'archived'
@@ -472,6 +507,7 @@ const STORAGE_KEY = 'taskr_tasks';
           const tagHtml=(task.tags||[]).map(t=>'<span class="tag-badge">#'+escHtml(t)+'</span>').join(' ');
           const notesHtml=task.notes?'<div class="task-notes">'+escHtml(task.notes)+'</div>':'';
           el.innerHTML = `
+            <input type="checkbox" class="bulk-check" data-id="${task.id}" ${selectedIds.has(task.id) ? 'checked' : ''} aria-label="Select task for bulk actions" title="Select for bulk actions">
             <div class="check-wrap" data-id="${task.id}" title="Toggle complete">
               <span class="check-icon">✓</span>
             </div>
@@ -498,6 +534,7 @@ const STORAGE_KEY = 'taskr_tasks';
       }
 
       updateStats();
+      updateBulkBar();
     }
 
     // --- Escape HTML ---
@@ -628,6 +665,25 @@ const STORAGE_KEY = 'taskr_tasks';
     // Live search: filters tasks by title or priority text, together with the active filters
     document.getElementById('search-input').addEventListener('input', e => {
       searchQuery = e.target.value.trim().toLowerCase();
+      render();
+    });
+
+    // Bulk select: ticking a task's checkbox adds/removes it from the
+    // selection (without re-rendering, so the tick stays instant);
+    // the bulk bar buttons then complete, delete, or clear them all.
+    document.getElementById('task-list').addEventListener('change', e => {
+      const box = e.target.closest('.bulk-check');
+      if (!box) return;
+      const id = Number(box.dataset.id);
+      if (box.checked) selectedIds.add(id); else selectedIds.delete(id);
+      const item = box.closest('.task-item');
+      if (item) item.classList.toggle('selected', box.checked);
+      updateBulkBar();
+    });
+    document.getElementById('bulk-complete-btn').addEventListener('click', bulkComplete);
+    document.getElementById('bulk-delete-btn').addEventListener('click', bulkDelete);
+    document.getElementById('bulk-clear-btn').addEventListener('click', () => {
+      selectedIds.clear();
       render();
     });
 

@@ -33,6 +33,7 @@ https://taskkerproj.netlify.app/
 - Export tasks: an Export Tasks button downloads the current task list as a plain-text file
 - Import tasks: an Import Tasks button reads a plain-text task file (one task per line, the same format Export produces) and adds the lines as new tasks — numbered lines, [x]/[ ] status, priority and due date are parsed back, with a short "Imported N tasks" confirmation
 - Mark All Complete button in the bottom bar: marks every pending task complete (Clear Completed still works as before)
+- Bulk select: tick the checkbox on any tasks to reveal a bulk bar with the selected count, then Bulk complete or Bulk delete (with a confirm prompt) acts on all of them at once; Clear selection unticks everything, and the selection only ever holds currently visible tasks
 
 ## Run Locally
 Open `index.html` in a browser, or serve with any static server (e.g. VS Code Live Server).

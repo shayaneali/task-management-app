@@ -658,3 +658,13 @@
     .sub-add-btn { background: var(--accent); color: #111; border: none; border-radius: var(--radius); padding: 5px 12px; cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: bold; }
 .tag-badge{background:#334155;color:#fff;border-radius:999px;padding:2px 8px;font-size:.75rem}.task-notes{flex-basis:100%;opacity:.85;white-space:pre-wrap}.pin-btn,.notes-btn,.tags-btn,.repeat-btn{background:none;border:none;cursor:pointer}
 .repeat-badge{font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:20px;border:1px solid var(--border);color:var(--accent);white-space:nowrap;flex-shrink:0}
+
+    /* Bulk select: checkbox on each task plus a bulk actions bar */
+    .bulk-check { width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; accent-color: var(--accent); }
+    .task-item.selected { border-color: var(--accent); }
+    .bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+    .bulk-bar[hidden] { display: none; }
+    .bulk-count { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text); margin-right: auto; }
+    .bulk-btn { font-family: var(--font-body); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+    .bulk-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .bulk-delete-btn:hover { border-color: var(--danger); color: var(--danger); }

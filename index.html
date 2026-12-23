@@ -111,6 +111,14 @@
       />
     </div>
 
+    <!-- Bulk select bar: appears when tasks are ticked for bulk actions -->
+    <div class="bulk-bar" id="bulk-bar" hidden>
+      <span class="bulk-count" id="bulk-count" aria-live="polite">0 selected</span>
+      <button class="bulk-btn" id="bulk-complete-btn" type="button">Bulk complete</button>
+      <button class="bulk-btn bulk-delete-btn" id="bulk-delete-btn" type="button">Bulk delete</button>
+      <button class="bulk-btn" id="bulk-clear-btn" type="button">Clear selection</button>
+    </div>
+
     <!-- Task List -->
     <div id="task-list"></div>
 

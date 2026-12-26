@@ -668,3 +668,12 @@
     .bulk-btn { font-family: var(--font-body); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
     .bulk-btn:hover { border-color: var(--accent); color: var(--accent); }
     .bulk-delete-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* Drag to reorder: handle on each task, dimmed while dragging, and
+       an accent line marking where the task will land */
+    .drag-handle { flex-shrink: 0; color: var(--muted); cursor: grab; font-size: 16px; line-height: 1; padding: 2px 0; user-select: none; }
+    .drag-handle:hover { color: var(--accent); }
+    .drag-handle:active { cursor: grabbing; }
+    .task-item.dragging { opacity: 0.4; }
+    .task-item.drag-before { box-shadow: inset 0 3px 0 var(--accent); }
+    .task-item.drag-after { box-shadow: inset 0 -3px 0 var(--accent); }

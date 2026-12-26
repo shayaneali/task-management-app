@@ -3,7 +3,7 @@ const STORAGE_KEY = 'taskr_tasks';
     let activeFilter = 'all';
     let hideCompleted = false;
     let activePriority = 'all'; // 'all' | 'Low' | 'Medium' | 'High'
-    let sortOrder = 'newest'; // 'newest' | 'oldest' | 'az' | 'due' | 'priority' — tasks are stored newest-first
+    let sortOrder = 'newest'; // 'newest' | 'custom' | 'oldest' | 'az' | 'due' | 'priority' — tasks are stored in display order (newest first until dragged into a custom order)
     let selectedIds = new Set(); // bulk-select checkboxes (visible tasks only, not saved)
 
     // --- Dark mode toggle (dark is the default theme, choice persists) ---
@@ -425,6 +425,8 @@ const STORAGE_KEY = 'taskr_tasks';
           return 0;
         });
       }
+      // 'newest' and 'custom' both show the stored order: new tasks are
+      // added at the front, and dragging a task rewrites that order.
       return sortOrder === 'oldest' ? list.reverse() : list;
     }
 
@@ -478,6 +480,7 @@ const STORAGE_KEY = 'taskr_tasks';
         empty.style.display = 'none';
         items.forEach(task => {
           const el = document.createElement('div');
+          el.dataset.id = task.id;
           el.className = 'task-item' + (task.completed ? ' completed' : '') + (isOverdue(task) ? ' overdue' : '') + (isDueToday(task) ? ' due-today' : '') + (selectedIds.has(task.id) ? ' selected' : '');
           // Archived view: Restore instead of Archive. Working views:
           // completed tasks get an Archive button; pending tasks do not.
@@ -507,6 +510,7 @@ const STORAGE_KEY = 'taskr_tasks';
           const tagHtml=(task.tags||[]).map(t=>'<span class="tag-badge">#'+escHtml(t)+'</span>').join(' ');
           const notesHtml=task.notes?'<div class="task-notes">'+escHtml(task.notes)+'</div>':'';
           el.innerHTML = `
+            <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
             <input type="checkbox" class="bulk-check" data-id="${task.id}" ${selectedIds.has(task.id) ? 'checked' : ''} aria-label="Select task for bulk actions" title="Select for bulk actions">
             <div class="check-wrap" data-id="${task.id}" title="Toggle complete">
               <span class="check-icon">✓</span>
@@ -685,6 +689,72 @@ const STORAGE_KEY = 'taskr_tasks';
     document.getElementById('bulk-clear-btn').addEventListener('click', () => {
       selectedIds.clear();
       render();
+    });
+
+    // Drag to reorder: a task can be dragged by its ⠿ handle (the item is
+    // only made draggable from the handle, so text selection and the
+    // sub-task inputs keep working). An accent line on the hovered task
+    // shows whether the dragged task will land before or after it.
+    // Dropping rewrites the stored task order and saves it, so the new
+    // order persists; the sort switches to "Custom order" so what the
+    // user just arranged is what stays on screen. Pinned tasks still
+    // float to the top (see filtered()).
+    let draggedId = null;
+    const taskListEl = document.getElementById('task-list');
+    taskListEl.addEventListener('mousedown', e => {
+      const handle = e.target.closest('.drag-handle');
+      const item = handle && handle.closest('.task-item');
+      if (item) item.draggable = true;
+    });
+    taskListEl.addEventListener('dragstart', e => {
+      const item = e.target.closest('.task-item');
+      if (!item) return;
+      draggedId = Number(item.dataset.id);
+      item.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', String(draggedId)); } catch {}
+    });
+    taskListEl.addEventListener('dragover', e => {
+      if (draggedId === null) return;
+      const item = e.target.closest('.task-item');
+      if (!item || Number(item.dataset.id) === draggedId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const rect = item.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      taskListEl.querySelectorAll('.drag-before, .drag-after').forEach(el => {
+        if (el !== item) el.classList.remove('drag-before', 'drag-after');
+      });
+      item.classList.toggle('drag-before', !after);
+      item.classList.toggle('drag-after', after);
+    });
+    taskListEl.addEventListener('drop', e => {
+      if (draggedId === null) return;
+      const item = e.target.closest('.task-item');
+      if (!item) return;
+      e.preventDefault();
+      const targetId = Number(item.dataset.id);
+      const after = item.classList.contains('drag-after');
+      item.classList.remove('drag-before', 'drag-after');
+      if (targetId === draggedId) return;
+      const from = tasks.findIndex(t => t.id === draggedId);
+      if (from === -1) return;
+      const [moved] = tasks.splice(from, 1);
+      let to = tasks.findIndex(t => t.id === targetId);
+      if (to === -1) { tasks.splice(from, 0, moved); return; }
+      if (after) to += 1;
+      tasks.splice(to, 0, moved);
+      sortOrder = 'custom';
+      document.getElementById('sort-select').value = 'custom';
+      save();
+      render();
+    });
+    taskListEl.addEventListener('dragend', () => {
+      draggedId = null;
+      taskListEl.querySelectorAll('.task-item').forEach(el => {
+        el.draggable = false;
+        el.classList.remove('dragging', 'drag-before', 'drag-after');
+      });
     });
 
     // Mark all complete: marks every pending task complete
